@@ -51,4 +51,13 @@ public class AuthController {
     public ResponseEntity<ApiResponse> resendCode(@Valid @RequestBody ForgotPasswordRequest request) {
         return ResponseEntity.ok(authService.resendCode(request));
     }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(
+            @RequestHeader(value = "Authorization", required = false) String authorizationHeader) {
+        if (authorizationHeader != null && authorizationHeader.startsWith("Bearer ")) {
+            authService.logout(authorizationHeader.substring(7));
+        }
+        return ResponseEntity.noContent().build();
+    }
 }

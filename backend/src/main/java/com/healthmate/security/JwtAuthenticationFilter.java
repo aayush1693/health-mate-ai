@@ -1,6 +1,7 @@
 package com.healthmate.security;
 
 import com.healthmate.service.JwtService;
+import com.healthmate.service.TokenRevocationService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -25,6 +26,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
+    private final TokenRevocationService tokenRevocationService;
 
     @Override
     protected void doFilterInternal(
@@ -45,6 +47,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         jwt = authHeader.substring(7);
         
         try {
+            String jti = jwtService.extractJti(jwt);
+            if (jti != null && !jti.isBlank() && tokenRevocationService.isRevoked(jti)) {
+                log.warn("Rejected revoked JWT with jti: {}", jti);
+                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                return;
+            }
+            if (jti == null || jti.isBlank()) {
+                log.warn("JWT does not contain a jti claim; continuing without revocation check");
+            }
+
             userEmail = jwtService.extractUsername(jwt);
 
             if (userEmail != null && SecurityContextHolder.getContext().getAuthentication() == null) {

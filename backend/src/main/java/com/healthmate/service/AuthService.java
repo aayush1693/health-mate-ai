@@ -9,6 +9,7 @@ import com.healthmate.model.VerificationCode;
 import com.healthmate.repository.UserRepository;
 import com.healthmate.repository.VerificationCodeRepository;
 import com.healthmate.security.CustomUserDetails;
+import io.jsonwebtoken.JwtException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -22,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.Date;
 
 @Service
 @RequiredArgsConstructor
@@ -32,6 +34,7 @@ public class AuthService {
     private final VerificationCodeRepository verificationCodeRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final TokenRevocationService tokenRevocationService;
     private final AuthenticationManager authenticationManager;
     private final EmailService emailService;
 
@@ -124,6 +127,26 @@ public class AuthService {
                 .token(token)
                 .user(AuthResponse.UserDTO.fromUser(user))
                 .build();
+    }
+
+    public void logout(String token) {
+        if (token == null || token.isBlank()) {
+            return;
+        }
+
+        try {
+            String jti = jwtService.extractJti(token);
+            if (jti == null || jti.isBlank()) {
+                log.warn("Cannot revoke token without a jti claim");
+                return;
+            }
+
+            Date expiration = jwtService.extractExpiration(token);
+            tokenRevocationService.revoke(jti, expiration);
+            log.info("Token revoked: jti={}", jti);
+        } catch (JwtException | IllegalArgumentException ex) {
+            log.warn("Cannot revoke invalid token: {}", ex.getMessage());
+        }
     }
 
     @Transactional(noRollbackFor = BadRequestException.class)
