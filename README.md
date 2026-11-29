@@ -253,6 +253,18 @@ spring.mail.password=${MAIL_PASSWORD:}
 
 > **Rotate secrets regularly.** Rotate `JWT_SECRET` (this invalidates existing tokens) and the mail app password on a schedule and immediately after any suspected exposure. Never commit real values; only `.env.example` belongs in version control.
 
+CORS origins are also configurable. The backend defaults to `http://localhost:3000` and `http://127.0.0.1:3000` for local development. Set `CORS_ALLOWED_ORIGINS` to a comma-separated list of frontend origins for other environments:
+
+```bash
+export CORS_ALLOWED_ORIGINS="https://app.example.com,https://admin.example.com"
+```
+
+```properties
+cors.allowed-origins=${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
+```
+
+Whitespace around entries is trimmed and empty entries are dropped. The wildcard `*` is rejected at startup because credentialed requests are enabled, so list explicit origins instead.
+
 3. **Build and run:**
 ```bash
 # Using Maven

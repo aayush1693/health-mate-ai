@@ -3,6 +3,7 @@ package com.healthmate.config;
 import com.healthmate.security.JwtAuthenticationFilter;
 import com.healthmate.security.SecurityHeadersFilter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -32,9 +33,14 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
+    static final String DEFAULT_ALLOWED_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000";
+
     private final JwtAuthenticationFilter jwtAuthFilter;
     private final SecurityHeadersFilter securityHeadersFilter;
     private final UserDetailsService userDetailsService;
+
+    @Value("${cors.allowed-origins:" + DEFAULT_ALLOWED_ORIGINS + "}")
+    private String allowedOrigins;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -68,10 +74,7 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of(
-                "http://localhost:3000",
-                "http://127.0.0.1:3000"
-        ));
+        configuration.setAllowedOrigins(parseAllowedOrigins(allowedOrigins));
         configuration.setAllowedMethods(Arrays.asList(
                 "GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"
         ));
@@ -94,6 +97,31 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;
+    }
+
+    /**
+     * Parses the comma-separated {@code cors.allowed-origins} property. Whitespace and empty
+     * entries are ignored; an empty configuration falls back to the local development origins.
+     * The wildcard cannot be used because credentials are enabled on this configuration.
+     */
+    static List<String> parseAllowedOrigins(String configuredOrigins) {
+        List<String> origins = configuredOrigins == null
+                ? List.of()
+                : Arrays.stream(configuredOrigins.split(","))
+                        .map(String::trim)
+                        .filter(origin -> !origin.isEmpty())
+                        .toList();
+
+        if (origins.isEmpty()) {
+            origins = Arrays.asList(DEFAULT_ALLOWED_ORIGINS.split(","));
+        }
+
+        if (origins.contains("*")) {
+            throw new IllegalArgumentException(
+                    "cors.allowed-origins cannot contain '*' because CORS credentials are enabled");
+        }
+
+        return origins;
     }
 
     @Bean
