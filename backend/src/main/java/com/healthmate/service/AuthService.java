@@ -120,6 +120,7 @@ public class AuthService {
         CustomUserDetails userDetails = new CustomUserDetails(user);
         String token = jwtService.generateToken(userDetails);
 
+        // Auth audit logger integration point (task 12): MDC.get("requestId") is the correlation id.
         log.info("User logged in: {}", user.getEmail());
 
         return AuthResponse.builder()

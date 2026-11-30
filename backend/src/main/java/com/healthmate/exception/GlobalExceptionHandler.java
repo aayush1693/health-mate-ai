@@ -2,6 +2,7 @@ package com.healthmate.exception;
 
 import com.healthmate.dto.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -76,6 +77,7 @@ public class GlobalExceptionHandler {
                         .success(false)
                         .message(errorMessage)
                         .data(errors)
+                        .requestId(MDC.get("requestId"))
                         .build());
     }
 

@@ -1,6 +1,7 @@
 package com.healthmate.config;
 
 import com.healthmate.security.JwtAuthenticationFilter;
+import com.healthmate.security.RequestIdFilter;
 import com.healthmate.security.SecurityHeadersFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,6 +37,7 @@ public class SecurityConfig {
     static final String DEFAULT_ALLOWED_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000";
 
     private final JwtAuthenticationFilter jwtAuthFilter;
+    private final RequestIdFilter requestIdFilter;
     private final SecurityHeadersFilter securityHeadersFilter;
     private final UserDetailsService userDetailsService;
 
@@ -66,7 +68,8 @@ public class SecurityConfig {
                 )
                 .authenticationProvider(authenticationProvider())
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterBefore(securityHeadersFilter, JwtAuthenticationFilter.class);
+                .addFilterBefore(securityHeadersFilter, JwtAuthenticationFilter.class)
+                .addFilterBefore(requestIdFilter, SecurityHeadersFilter.class);
 
         return http.build();
     }
