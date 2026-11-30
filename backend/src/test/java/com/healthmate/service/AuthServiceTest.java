@@ -11,6 +11,7 @@ import com.healthmate.model.User;
 import com.healthmate.model.VerificationCode;
 import com.healthmate.repository.UserRepository;
 import com.healthmate.repository.VerificationCodeRepository;
+import com.healthmate.security.AuthAuditLogger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -49,6 +50,8 @@ class AuthServiceTest {
     private AuthenticationManager authenticationManager;
     @Mock
     private EmailService emailService;
+    @Mock
+    private AuthAuditLogger auditLogger;
 
     @InjectMocks
     private AuthService authService;

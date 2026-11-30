@@ -8,6 +8,7 @@ import com.healthmate.model.User;
 import com.healthmate.model.VerificationCode;
 import com.healthmate.repository.UserRepository;
 import com.healthmate.repository.VerificationCodeRepository;
+import com.healthmate.security.AuthAuditLogger;
 import com.healthmate.security.CustomUserDetails;
 import io.jsonwebtoken.JwtException;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +38,7 @@ public class AuthService {
     private final TokenRevocationService tokenRevocationService;
     private final AuthenticationManager authenticationManager;
     private final EmailService emailService;
+    private final AuthAuditLogger auditLogger;
 
     private static final SecureRandom random = new SecureRandom();
     private static final int CODE_EXPIRATION_MINUTES = 15;
@@ -66,7 +68,7 @@ public class AuthService {
         saveVerificationCode(user, code, VerificationCode.CodeType.EMAIL_VERIFICATION);
         emailService.sendVerificationEmail(user, code);
 
-        log.info("User registered successfully: {}", user.getEmail());
+        auditLogger.register(user.getId(), user.getEmail(), "SUCCESS");
 
         return AuthResponse.builder()
                 .message("Registration successful. Please check your email for verification code.")
@@ -80,6 +82,7 @@ public class AuthService {
 
         if (user != null && user.getLockedUntil() != null) {
             if (user.getLockedUntil().isAfter(LocalDateTime.now())) {
+                auditLogger.loginFailure(user.getId(), user.getEmail(), "ACCOUNT_LOCKED");
                 throw new AccountLockedException(
                         "Account temporarily locked due to repeated failed logins. Please try again later.");
             }
@@ -99,10 +102,12 @@ public class AuthService {
                 }
                 userRepository.save(user);
             }
+            auditLogger.loginFailure(user == null ? null : user.getId(), request.getEmail(), "FAILURE");
             throw new BadCredentialsException("Invalid email or password");
         }
 
         if (user == null) {
+            auditLogger.loginFailure(null, request.getEmail(), "FAILURE");
             throw new BadCredentialsException("Invalid email or password");
         }
 
@@ -114,14 +119,15 @@ public class AuthService {
             String code = generateVerificationCode();
             saveVerificationCode(user, code, VerificationCode.CodeType.EMAIL_VERIFICATION);
             emailService.sendVerificationEmail(user, code);
+            auditLogger.loginFailure(user.getId(), user.getEmail(), "EMAIL_NOT_VERIFIED");
             throw new BadRequestException("Email not verified. A new verification code has been sent.");
         }
 
         CustomUserDetails userDetails = new CustomUserDetails(user);
         String token = jwtService.generateToken(userDetails);
 
-        // Auth audit logger integration point (task 12): MDC.get("requestId") is the correlation id.
-        log.info("User logged in: {}", user.getEmail());
+        // Correlation id from RequestIdFilter is picked up via MDC by AuthAuditLogger.
+        auditLogger.loginSuccess(user.getId(), user.getEmail(), "SUCCESS");
 
         return AuthResponse.builder()
                 .message("Login successful")
@@ -144,7 +150,7 @@ public class AuthService {
 
             Date expiration = jwtService.extractExpiration(token);
             tokenRevocationService.revoke(jti, expiration);
-            log.info("Token revoked: jti={}", jti);
+            auditLogger.logout(null, jwtService.extractUsername(token), "SUCCESS");
         } catch (JwtException | IllegalArgumentException ex) {
             log.warn("Cannot revoke invalid token: {}", ex.getMessage());
         }
@@ -164,7 +170,7 @@ public class AuthService {
         verificationCode.setUsed(true);
         verificationCodeRepository.save(verificationCode);
 
-        log.info("Email verified for user: {}", user.getEmail());
+        auditLogger.emailVerified(user.getId(), user.getEmail(), "SUCCESS");
 
         return ApiResponse.success("Email verified successfully");
     }
@@ -178,7 +184,7 @@ public class AuthService {
         saveVerificationCode(user, code, VerificationCode.CodeType.PASSWORD_RESET);
         emailService.sendPasswordResetEmail(user, code);
 
-        log.info("Password reset code sent to: {}", user.getEmail());
+        auditLogger.passwordResetRequest(user.getId(), user.getEmail(), "SUCCESS");
 
         return ApiResponse.success("Password reset code sent to your email");
     }
@@ -207,7 +213,7 @@ public class AuthService {
         verificationCode.setUsed(true);
         verificationCodeRepository.save(verificationCode);
 
-        log.info("Password reset successful for user: {}", user.getEmail());
+        auditLogger.passwordResetSuccess(user.getId(), user.getEmail(), "SUCCESS");
 
         return ApiResponse.success("Password reset successfully");
     }
