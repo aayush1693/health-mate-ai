@@ -25,6 +25,7 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Date;
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
@@ -48,15 +49,16 @@ public class AuthService {
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
-        if (userRepository.existsByEmail(request.getEmail())) {
+        String email = normalizeEmail(request.getEmail());
+        if (userRepository.existsByEmail(email)) {
             throw new BadRequestException("Email already registered");
         }
 
         User user = User.builder()
                 .firstName(request.getFirstName())
                 .lastName(request.getLastName())
-                .email(request.getEmail())
-                .phone(request.getPhone())
+                .email(email)
+                .phone(normalizePhone(request.getPhone()))
                 .password(passwordEncoder.encode(request.getPassword()))
                 .emailVerified(false)
                 .build();
@@ -78,7 +80,8 @@ public class AuthService {
 
     @Transactional(noRollbackFor = BadCredentialsException.class)
     public AuthResponse login(LoginRequest request) {
-        User user = userRepository.findByEmail(request.getEmail()).orElse(null);
+        String email = normalizeEmail(request.getEmail());
+        User user = userRepository.findByEmail(email).orElse(null);
 
         if (user != null && user.getLockedUntil() != null) {
             if (user.getLockedUntil().isAfter(LocalDateTime.now())) {
@@ -92,7 +95,7 @@ public class AuthService {
 
         try {
             authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
+                    new UsernamePasswordAuthenticationToken(email, request.getPassword())
             );
         } catch (BadCredentialsException ex) {
             if (user != null) {
@@ -102,12 +105,12 @@ public class AuthService {
                 }
                 userRepository.save(user);
             }
-            auditLogger.loginFailure(user == null ? null : user.getId(), request.getEmail(), "FAILURE");
+            auditLogger.loginFailure(user == null ? null : user.getId(), email, "FAILURE");
             throw new BadCredentialsException("Invalid email or password");
         }
 
         if (user == null) {
-            auditLogger.loginFailure(null, request.getEmail(), "FAILURE");
+            auditLogger.loginFailure(null, email, "FAILURE");
             throw new BadCredentialsException("Invalid email or password");
         }
 
@@ -158,7 +161,7 @@ public class AuthService {
 
     @Transactional(noRollbackFor = BadRequestException.class)
     public ApiResponse verifyEmail(VerifyEmailRequest request) {
-        User user = userRepository.findByEmail(request.getEmail())
+        User user = userRepository.findByEmail(normalizeEmail(request.getEmail()))
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         VerificationCode verificationCode = loadValidVerificationCode(
@@ -177,7 +180,7 @@ public class AuthService {
 
     @Transactional
     public ApiResponse forgotPassword(ForgotPasswordRequest request) {
-        User user = userRepository.findByEmail(request.getEmail())
+        User user = userRepository.findByEmail(normalizeEmail(request.getEmail()))
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         String code = generateVerificationCode();
@@ -191,7 +194,7 @@ public class AuthService {
 
     @Transactional(noRollbackFor = BadRequestException.class)
     public ApiResponse verifyResetCode(VerifyEmailRequest request) {
-        User user = userRepository.findByEmail(request.getEmail())
+        User user = userRepository.findByEmail(normalizeEmail(request.getEmail()))
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         loadValidVerificationCode(user, request.getCode(), VerificationCode.CodeType.PASSWORD_RESET);
@@ -201,7 +204,7 @@ public class AuthService {
 
     @Transactional(noRollbackFor = BadRequestException.class)
     public ApiResponse resetPassword(ResetPasswordRequest request) {
-        User user = userRepository.findByEmail(request.getEmail())
+        User user = userRepository.findByEmail(normalizeEmail(request.getEmail()))
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         VerificationCode verificationCode = loadValidVerificationCode(
@@ -220,7 +223,7 @@ public class AuthService {
 
     @Transactional
     public ApiResponse resendCode(ForgotPasswordRequest request) {
-        User user = userRepository.findByEmail(request.getEmail())
+        User user = userRepository.findByEmail(normalizeEmail(request.getEmail()))
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         String code = generateVerificationCode();
@@ -234,6 +237,14 @@ public class AuthService {
         }
 
         return ApiResponse.success("Verification code resent");
+    }
+
+    private String normalizeEmail(String email) {
+        return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private String normalizePhone(String phone) {
+        return phone == null ? null : phone.replaceAll("[\\s()-]", "");
     }
 
     private VerificationCode loadValidVerificationCode(

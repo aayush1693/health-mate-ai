@@ -2,6 +2,7 @@ package com.healthmate.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -20,6 +21,8 @@ public class RegisterRequest {
     @Email(message = "Invalid email format")
     private String email;
     
+    @Pattern(regexp = "^$|^(?=(?:\\D*\\d){7,15}\\D*$)\\+?[\\d\\s()-]+$",
+            message = "Invalid phone number")
     private String phone;
     
     @NotBlank(message = "Password is required")

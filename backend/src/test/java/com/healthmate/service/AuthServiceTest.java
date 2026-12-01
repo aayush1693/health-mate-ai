@@ -3,6 +3,7 @@ package com.healthmate.service;
 import com.healthmate.dto.ApiResponse;
 import com.healthmate.dto.AuthResponse;
 import com.healthmate.dto.LoginRequest;
+import com.healthmate.dto.RegisterRequest;
 import com.healthmate.dto.ResetPasswordRequest;
 import com.healthmate.dto.VerifyEmailRequest;
 import com.healthmate.exception.AccountLockedException;
@@ -14,6 +15,7 @@ import com.healthmate.repository.VerificationCodeRepository;
 import com.healthmate.security.AuthAuditLogger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -273,7 +275,9 @@ class AuthServiceTest {
                 user, VerificationCode.CodeType.PASSWORD_RESET)).thenReturn(Optional.of(code));
         when(passwordEncoder.encode("new-password")).thenReturn("encoded-password");
 
-        ApiResponse response = authService.resetPassword(resetPasswordRequest("123456", "new-password"));
+        ResetPasswordRequest request = resetPasswordRequest("123456", "new-password");
+        request.setEmail("  Ada@Example.COM ");
+        ApiResponse response = authService.resetPassword(request);
 
         assertThat(response.isSuccess()).isTrue();
         assertThat(user.getPassword()).isEqualTo("encoded-password");
@@ -301,6 +305,53 @@ class AuthServiceTest {
         assertThat(code.getUsed()).isFalse();
         verify(verificationCodeRepository).save(code);
         verify(passwordEncoder, never()).encode(any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void loginNormalizesMixedCaseEmail() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user(0, null)));
+        when(authenticationManager.authenticate(any()))
+                .thenReturn(new UsernamePasswordAuthenticationToken(EMAIL, "password"));
+        when(jwtService.generateToken(any())).thenReturn("jwt-token");
+
+        LoginRequest request = loginRequest();
+        request.setEmail("  Ada@Example.COM ");
+        authService.login(request);
+
+        ArgumentCaptor<UsernamePasswordAuthenticationToken> captor =
+                ArgumentCaptor.forClass(UsernamePasswordAuthenticationToken.class);
+        verify(authenticationManager).authenticate(captor.capture());
+        assertThat(captor.getValue().getName()).isEqualTo(EMAIL);
+    }
+
+    @Test
+    void registerNormalizesEmailAndPhone() {
+        RegisterRequest request = new RegisterRequest();
+        request.setFirstName("Ada");
+        request.setLastName("Lovelace");
+        request.setEmail("  Ada@EXAMPLE.com ");
+        request.setPhone("+977 (980) 123-4567");
+        request.setPassword("password123");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        authService.register(request);
+
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(captor.capture());
+        assertThat(captor.getValue().getEmail()).isEqualTo(EMAIL);
+        assertThat(captor.getValue().getPhone()).isEqualTo("+9779801234567");
+    }
+
+    @Test
+    void registerRejectsDuplicateEmailIgnoringCase() {
+        RegisterRequest request = new RegisterRequest();
+        request.setEmail(" ADA@Example.com ");
+        when(userRepository.existsByEmail(EMAIL)).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.register(request))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Email already registered");
         verify(userRepository, never()).save(any());
     }
 }
