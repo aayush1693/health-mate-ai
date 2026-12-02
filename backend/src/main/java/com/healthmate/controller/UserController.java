@@ -1,7 +1,11 @@
 package com.healthmate.controller;
 
 import com.healthmate.dto.ApiResponse;
+import com.healthmate.dto.UpdateProfileRequest;
+import com.healthmate.model.User;
 import com.healthmate.security.CustomUserDetails;
+import com.healthmate.service.UserService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -14,21 +18,30 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class UserController {
 
+    private final UserService userService;
+
     @GetMapping("/me")
     public ResponseEntity<ApiResponse> getCurrentUser(@AuthenticationPrincipal CustomUserDetails userDetails) {
-        return ResponseEntity.ok(ApiResponse.builder()
-                .success(true)
-                .message("User retrieved successfully")
-                .data(Map.of(
-                        "id", userDetails.getId(),
-                        "email", userDetails.getEmail(),
-                        "firstName", userDetails.getUser().getFirstName(),
-                        "lastName", userDetails.getUser().getLastName(),
-                        "phone", userDetails.getUser().getPhone() != null ? userDetails.getUser().getPhone() : "",
-                        "role", userDetails.getUser().getRole().name(),
-                        "emailVerified", userDetails.getUser().getEmailVerified(),
-                        "profileImageUrl", userDetails.getUser().getProfileImageUrl() != null ? userDetails.getUser().getProfileImageUrl() : ""
-                ))
-                .build());
+        return ResponseEntity.ok(ApiResponse.success("User retrieved successfully",
+                profileData(userDetails.getUser())));
+    }
+
+    @PutMapping("/me")
+    public ResponseEntity<ApiResponse> updateProfile(@AuthenticationPrincipal CustomUserDetails userDetails,
+                                                     @Valid @RequestBody UpdateProfileRequest request) {
+        return ResponseEntity.ok(ApiResponse.success("Profile updated successfully",
+                profileData(userService.updateProfile(userDetails, request))));
+    }
+
+    private static Map<String, Object> profileData(User user) {
+        return Map.of(
+                "id", user.getId(),
+                "email", user.getEmail(),
+                "firstName", user.getFirstName(),
+                "lastName", user.getLastName(),
+                "phone", user.getPhone() != null ? user.getPhone() : "",
+                "role", user.getRole().name(),
+                "emailVerified", user.getEmailVerified(),
+                "profileImageUrl", user.getProfileImageUrl() != null ? user.getProfileImageUrl() : "");
     }
 }
