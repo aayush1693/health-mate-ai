@@ -43,6 +43,10 @@ public class AuthAuditLogger {
         emit("PASSWORD_RESET_SUCCESS", userId, email, outcome);
     }
 
+    public void passwordChanged(Long userId, String email, String outcome) {
+        emit("PASSWORD_CHANGED", userId, email, outcome);
+    }
+
     static String maskEmail(String email) {
         if (email == null || email.isBlank()) {
             return "unknown";

@@ -140,22 +140,52 @@ public class AuthService {
     }
 
     public void logout(String token) {
-        if (token == null || token.isBlank()) {
-            return;
+        if (revokeToken(token)) {
+            auditLogger.logout(null, jwtService.extractUsername(token), "SUCCESS");
+        }
+    }
+
+    @Transactional(noRollbackFor = BadRequestException.class)
+    public ApiResponse changePassword(CustomUserDetails principal, String token, ChangePasswordRequest request) {
+        User user = userRepository.findById(principal.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
+            auditLogger.passwordChanged(user.getId(), user.getEmail(), "FAILURE");
+            throw new BadRequestException("Current password is incorrect");
+        }
+        if (!request.getNewPassword().matches(ChangePasswordRequest.PASSWORD_PATTERN)) {
+            auditLogger.passwordChanged(user.getId(), user.getEmail(), "FAILURE");
+            throw new BadRequestException("New password must be at least 8 characters and include uppercase, "
+                    + "lowercase and a number");
+        }
+        if (passwordEncoder.matches(request.getNewPassword(), user.getPassword())) {
+            auditLogger.passwordChanged(user.getId(), user.getEmail(), "FAILURE");
+            throw new BadRequestException("New password must differ from the current password");
         }
 
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
+        revokeToken(token); // invalidate the current session after the credential change
+        auditLogger.passwordChanged(user.getId(), user.getEmail(), "SUCCESS");
+        return ApiResponse.success("Password changed successfully");
+    }
+
+    private boolean revokeToken(String token) {
+        if (token == null || token.isBlank()) {
+            return false;
+        }
         try {
             String jti = jwtService.extractJti(token);
             if (jti == null || jti.isBlank()) {
                 log.warn("Cannot revoke token without a jti claim");
-                return;
+                return false;
             }
-
-            Date expiration = jwtService.extractExpiration(token);
-            tokenRevocationService.revoke(jti, expiration);
-            auditLogger.logout(null, jwtService.extractUsername(token), "SUCCESS");
+            tokenRevocationService.revoke(jti, jwtService.extractExpiration(token));
+            return true;
         } catch (JwtException | IllegalArgumentException ex) {
             log.warn("Cannot revoke invalid token: {}", ex.getMessage());
+            return false;
         }
     }
 

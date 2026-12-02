@@ -2,6 +2,7 @@ package com.healthmate.service;
 
 import com.healthmate.dto.ApiResponse;
 import com.healthmate.dto.AuthResponse;
+import com.healthmate.dto.ChangePasswordRequest;
 import com.healthmate.dto.LoginRequest;
 import com.healthmate.dto.RegisterRequest;
 import com.healthmate.dto.ResetPasswordRequest;
@@ -13,6 +14,7 @@ import com.healthmate.model.VerificationCode;
 import com.healthmate.repository.UserRepository;
 import com.healthmate.repository.VerificationCodeRepository;
 import com.healthmate.security.AuthAuditLogger;
+import com.healthmate.security.CustomUserDetails;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -25,6 +27,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDateTime;
+import java.util.Date;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,6 +57,8 @@ class AuthServiceTest {
     private EmailService emailService;
     @Mock
     private AuthAuditLogger auditLogger;
+    @Mock
+    private TokenRevocationService tokenRevocationService;
 
     @InjectMocks
     private AuthService authService;
@@ -90,6 +95,13 @@ class AuthServiceTest {
                 .used(false)
                 .attempts(attempts)
                 .build();
+    }
+
+    private ChangePasswordRequest changePasswordRequest(String current, String next) {
+        ChangePasswordRequest request = new ChangePasswordRequest();
+        request.setCurrentPassword(current);
+        request.setNewPassword(next);
+        return request;
     }
 
     private VerifyEmailRequest verifyEmailRequest(String code) {
@@ -353,5 +365,76 @@ class AuthServiceTest {
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("Email already registered");
         verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void changesPasswordAndRevokesCurrentToken() {
+        User user = user(0, null);
+        user.setPassword("old-hash");
+        Date expiration = new Date(1234L);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("OldPassword1!", "old-hash")).thenReturn(true);
+        when(passwordEncoder.matches("NewPassword1!", "old-hash")).thenReturn(false);
+        when(passwordEncoder.encode("NewPassword1!")).thenReturn("new-hash");
+        when(jwtService.extractJti("jwt-token")).thenReturn("jti-1");
+        when(jwtService.extractExpiration("jwt-token")).thenReturn(expiration);
+
+        ApiResponse response = authService.changePassword(new CustomUserDetails(user), "jwt-token",
+                changePasswordRequest("OldPassword1!", "NewPassword1!"));
+
+        assertThat(response.isSuccess()).isTrue();
+        assertThat(user.getPassword()).isEqualTo("new-hash");
+        verify(userRepository).save(user);
+        verify(tokenRevocationService).revoke("jti-1", expiration);
+        verify(auditLogger).passwordChanged(1L, EMAIL, "SUCCESS");
+    }
+
+    @Test
+    void rejectsWrongCurrentPassword() {
+        User user = user(0, null);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("WrongPassword1!", "hashed-password")).thenReturn(false);
+
+        assertThatThrownBy(() -> authService.changePassword(new CustomUserDetails(user), "jwt-token",
+                changePasswordRequest("WrongPassword1!", "NewPassword1!")))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Current password is incorrect");
+
+        verify(passwordEncoder, never()).encode(any());
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(tokenRevocationService);
+        verify(auditLogger).passwordChanged(1L, EMAIL, "FAILURE");
+    }
+
+    @Test
+    void rejectsWeakNewPassword() {
+        User user = user(0, null);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("OldPassword1!", "hashed-password")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.changePassword(new CustomUserDetails(user), "jwt-token",
+                changePasswordRequest("OldPassword1!", "weakpass")))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("uppercase");
+
+        verify(passwordEncoder, never()).encode(any());
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(tokenRevocationService);
+    }
+
+    @Test
+    void rejectsReuseOfCurrentPassword() {
+        User user = user(0, null);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("OldPassword1!", "hashed-password")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.changePassword(new CustomUserDetails(user), "jwt-token",
+                changePasswordRequest("OldPassword1!", "OldPassword1!")))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("New password must differ from the current password");
+
+        verify(passwordEncoder, never()).encode(any());
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(tokenRevocationService);
     }
 }
