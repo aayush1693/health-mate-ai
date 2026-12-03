@@ -370,6 +370,14 @@ The frontend will start on `http://localhost:3000`
 
 ## 📚 API Documentation
 
+### Interactive OpenAPI Docs
+
+With the backend running, explore and try the API in the Swagger UI at
+[http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html). The underlying
+OpenAPI 3 JSON is available at [http://localhost:8080/v3/api-docs](http://localhost:8080/v3/api-docs).
+Both are public; for the authenticated `/api/user` endpoints, click **Authorize** in Swagger UI and
+paste the JWT returned by `POST /api/auth/login`.
+
 ### Authentication Endpoints
 
 | Method | Endpoint | Description |

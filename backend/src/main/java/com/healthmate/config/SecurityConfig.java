@@ -55,7 +55,9 @@ public class SecurityConfig {
                                 "/api/auth/**",
                                 "/api/health",
                                 "/actuator/**",
+                                "/swagger-ui.html",
                                 "/swagger-ui/**",
+                                "/v3/api-docs",
                                 "/v3/api-docs/**"
                         ).permitAll()
                         // Admin only endpoints

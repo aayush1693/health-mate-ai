@@ -7,6 +7,9 @@ import com.healthmate.model.User;
 import com.healthmate.security.CustomUserDetails;
 import com.healthmate.service.AuthService;
 import com.healthmate.service.UserService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -18,25 +21,30 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/user")
 @RequiredArgsConstructor
+@Tag(name = "User", description = "Authenticated user profile endpoints")
+@SecurityRequirement(name = "bearerAuth")
 public class UserController {
 
     private final UserService userService;
     private final AuthService authService;
 
     @GetMapping("/me")
+    @Operation(summary = "Get the current user's profile")
     public ResponseEntity<ApiResponse> getCurrentUser(@AuthenticationPrincipal CustomUserDetails userDetails) {
         return ResponseEntity.ok(ApiResponse.success("User retrieved successfully",
                 profileData(userDetails.getUser())));
     }
 
     @PutMapping("/me")
+    @Operation(summary = "Update the current user's profile")
     public ResponseEntity<ApiResponse> updateProfile(@AuthenticationPrincipal CustomUserDetails userDetails,
-                                                     @Valid @RequestBody UpdateProfileRequest request) {
+                                                      @Valid @RequestBody UpdateProfileRequest request) {
         return ResponseEntity.ok(ApiResponse.success("Profile updated successfully",
                 profileData(userService.updateProfile(userDetails, request))));
     }
 
     @PostMapping("/me/change-password")
+    @Operation(summary = "Change the current user's password")
     public ResponseEntity<ApiResponse> changePassword(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @RequestHeader(value = "Authorization", required = false) String authorizationHeader,
